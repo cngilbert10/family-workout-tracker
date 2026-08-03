@@ -1,0 +1,24 @@
+{
+  "name": "Family Workout Tracker",
+  "short_name": "Family Workout",
+  "description": "A private, device-local workout tracker for Cory and Via.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#edf1f7",
+  "theme_color": "#172033",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

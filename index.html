@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#172033">
+  <meta name="description" content="A private, device-local workout tracker for Cory and Via.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Family Workout Tracker</title>
+</head>
+<body>
+  <main class="app">
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">Family workout tracker</p>
+        <h1 id="profileHeading">Workout</h1>
+        <p class="sub" id="dateLabel"></p>
+      </div>
+      <span class="badge" id="phaseBadge">Week 1</span>
+    </header>
+
+    <section class="profile-strip panel" aria-label="Active profile">
+      <div>
+        <span class="profile-label">Training as</span>
+        <strong id="activeProfileName">Cory</strong>
+      </div>
+      <button class="btn compact" id="openSettingsBtn" type="button">Settings</button>
+    </section>
+
+    <section class="panel">
+      <div class="row between wrap">
+        <div>
+          <h2 id="weekTitle">Week 1 · Re-entry</h2>
+          <div class="sub" id="weekDates"></div>
+          <div class="sub" id="weekGuidance"></div>
+        </div>
+        <span class="badge" id="rirBadge">4 RIR</span>
+      </div>
+      <div class="week-nav" id="weekNav" aria-label="Program week"></div>
+    </section>
+
+    <section class="panel">
+      <div class="row between wrap">
+        <div>
+          <h2 id="dayTitle"></h2>
+          <div class="sub" id="daySubtitle"></div>
+        </div>
+        <div class="sub" id="progressText"></div>
+      </div>
+      <div class="progress-track" aria-label="Workout completion">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="day-nav" id="dayNav" aria-label="Training day"></div>
+    </section>
+
+    <section class="panel" id="workoutPanel">
+      <div id="exerciseList"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Progression rule</h2>
+      <div class="tip" id="progressionTip"></div>
+    </section>
+
+    <section class="panel hidden" id="programNotesPanel">
+      <h2>Program notes</h2>
+      <p class="program-note" id="programNotes"></p>
+    </section>
+
+    <section class="panel">
+      <div class="row between wrap">
+        <div>
+          <h2>Profile data</h2>
+          <p class="sub data-copy" id="dataCopy"></p>
+        </div>
+        <button class="btn" id="todayBtn" type="button">Jump to today</button>
+      </div>
+      <div class="data-actions">
+        <button class="btn primary" id="exportBtn" type="button">Export profile</button>
+        <label class="btn file-btn" for="importFile">Import backup</label>
+        <input id="importFile" type="file" accept="application/json,.json" class="visually-hidden">
+        <button class="btn hidden" id="undoImportBtn" type="button">Undo last import</button>
+        <button class="btn danger" id="clearBtn" type="button">Clear profile history</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="panel settings-panel" id="settingsPanel" tabindex="-1">
+      <div class="row between">
+        <h2>Settings</h2>
+        <span class="version" id="versionDisplay"></span>
+      </div>
+      <label class="field-label" for="profileSwitcher">Default profile on this phone</label>
+      <select id="profileSwitcher">
+        <option value="cory">Cory</option>
+        <option value="via">Via</option>
+      </select>
+      <p class="sub">Changing this switches profiles now and remembers the choice on this device.</p>
+      <div class="legacy-box hidden" id="legacyBox">
+        <strong>Old app data found</strong>
+        <p class="sub" id="legacyMessage"></p>
+        <div class="legacy-actions" id="legacyActions"></div>
+      </div>
+      <div class="update-box hidden" id="updateBox">
+        <strong>App update ready</strong>
+        <p class="sub">Refresh when convenient. Saved workout history will stay on this device.</p>
+        <button class="btn primary" id="applyUpdateBtn" type="button">Refresh and update</button>
+      </div>
+    </section>
+
+    <div class="timer" aria-label="Rest timer">
+      <div>
+        <div class="sub">Rest timer</div>
+        <div class="timer-value" id="timerValue">00:00</div>
+      </div>
+      <div class="timer-buttons">
+        <button class="btn" type="button" data-seconds="60">1:00</button>
+        <button class="btn" type="button" data-seconds="90">1:30</button>
+        <button class="btn" type="button" data-seconds="120">2:00</button>
+        <button class="btn" type="button" data-seconds="180">3:00</button>
+        <button class="btn danger" id="stopTimer" type="button">Stop</button>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="firstLaunchModal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="modal-card welcome-card">
+      <p class="eyebrow">Welcome</p>
+      <h2 id="welcomeTitle">Who is using this phone?</h2>
+      <p class="sub">This choice becomes the default on this device. You can switch profiles later in Settings.</p>
+      <div class="profile-choices">
+        <button class="profile-choice" type="button" data-choose-profile="cory">
+          <strong>Cory</strong>
+          <span>Starts August 1 · 5 training days</span>
+        </button>
+        <button class="profile-choice via" type="button" data-choose-profile="via">
+          <strong>Via</strong>
+          <span>Starts August 7 · 4 training days</span>
+        </button>
+      </div>
+      <p class="privacy-note">Workout histories remain separate and stay in this browser unless you export them.</p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="modal-card">
+      <h2 id="importTitle">Import workout history</h2>
+      <p id="importSummary"></p>
+      <label class="field-label" for="importTarget">Import into</label>
+      <select id="importTarget">
+        <option value="cory">Cory</option>
+        <option value="via">Via</option>
+      </select>
+      <label class="field-label" for="importMode">Import method</label>
+      <select id="importMode">
+        <option value="merge">Merge and update matching sets</option>
+        <option value="replace">Replace this profile history</option>
+      </select>
+      <p class="sub" id="importDetails"></p>
+      <div class="modal-actions">
+        <button class="btn" id="cancelImportBtn" type="button">Cancel</button>
+        <button class="btn primary" id="confirmImportBtn" type="button">Import backup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./programs.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
