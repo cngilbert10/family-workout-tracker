@@ -1,56 +1,79 @@
 # Family Workout Tracker
 
-A dependency-free, phone-first PWA containing Cory's and Via's original six-week workout programs. Both profiles use the same deployed app, while workout histories and the remembered default profile remain local to each phone and browser.
+A phone-first, offline PWA for Cory and Via. Version 3 starts with an empty program library and a seeded equipment catalog for LA Fitness – Shepherd and Planet Fitness – Shepherd. There are no runtime dependencies, AI API keys, accounts, or automatic synchronization.
 
-## Programs
+## Create a program with an AI conversation
 
-- **Cory:** starts Saturday, August 1, 2026; Push, Pull, Lower A, Upper and Lower B schedule.
-- **Via:** starts Friday, August 7, 2026; Glutes & Hams, Push, Back & Biceps and Quads & Calves schedule.
+1. Open **Gyms** and review the inventory. Correct uncertain machines and add missing equipment/setups. Unknown brands or weight ranges do not prevent using otherwise verified equipment.
+2. Open **Plan with AI**. Enter goals, constraints, number of weeks (1–52), start date, training weekdays, and default/alternative gyms for each day.
+3. Optionally include the selected profile’s recent machine-specific performance. Preview the exact packet before sharing it.
+4. Download the `.txt` packet or copy it into your AI chat. Discuss exercise choices, weekly volume increases, and a deload. The packet includes the current catalog, exact JSON schema, and a valid format example.
+5. Ask the AI for a complete program JSON file or JSON code block. Save the file somewhere your phone can access, or copy the JSON text.
+6. On the phone, open **Programs → Import from AI**. Choose the file or paste the JSON, then **Review program**. Invalid references, missing weeks, and unverified setups must be resolved before saving. **Copy correction request** provides feedback to take back to the AI.
+7. Review weekly set totals, changes, deload flags, gym variants, and prescriptions. Edit the controls or JSON as needed, then save the new template.
+8. Select a start date and **Start for Cory/Via**. Starting a template creates a separate program run; previously saved programs and workouts remain available.
 
-The original exercise selection, order, rep ranges, rest guidance, weekly set progression, progression rules, technique cues and Week 6 deload calculations are preserved separately for each profile.
+Programs prescribe every week explicitly. The app does not extrapolate volume, generate exercise substitutions, or convert weights between machines. A final deload is requested by default, but the AI/user can intentionally prescribe another schedule. Program weeks are seven-day periods anchored to the selected start date; each selected weekday occurs once within each period.
 
-## Run locally
+## Train and track
 
-Serve this directory over HTTP rather than opening `index.html` directly:
+- Choose a week, training day, and actual gym, then **Start workout**. Starting snapshots the day’s prescriptions.
+- Log weight, reps, optional RIR, completion, and setup/side notes. Values save when an input changes (leaving the field); completed sets require weight and reps.
+- The equipment selector supports explicit substitutions. Its choice is remembered for that slot/gym in the workout. Already entered sets keep their original machine attribution when you change the selector or gym.
+- Weight labels specify stack reading, assistance, each stack, per-dumbbell weight, added plates per side, total added weight, or total weight including the bar. Review the convention in **Gyms → exercise → Edit setup** if needed. Unknown sled/bar weights and pulley ratios are never filled in automatically.
+- Previous performance is shown only for the same profile, exercise, gym, setup, required equipment/capabilities, and load convention. Higher assistance means more assistance, not more weight lifted.
+- **Edit future workouts** changes the active run. Started workout prescriptions remain unchanged. Editing a library template affects future runs only. Old runs and their logs are accessible from **Programs**.
+
+## Catalog maintenance
+
+The seed contains 117 equipment entries, 79 exercises, and 197 setups. It includes separate LA Fitness leg-extension brands and Planet Fitness yellow circuit stations, consolidated duplicate abdominal entries, confirmed cable attachments, and fixed-weight Planet Fitness dumbbells/bars. The additional LA Fitness Life Fitness leg curl and the unspecified circuit leg-curl position require verification.
+
+The confirmed follow-up audit adds LA Fitness flat/incline/decline barbell bench stations, assisted pull-up/dip equipment, a dedicated seated cable row, and interchangeable-handle pulldown options. Both gyms have unassisted pull-up/dip stations, captain’s chairs, and confirmed flat/incline Smith bench setups. Regular crunches use LA Fitness’s existing oblique-crunch machine; no duplicate crunch machine is created. Planet Fitness has no standalone preacher bench. Bodyweight exercise logs record added weight: enter 0 for bodyweight only.
+
+Version 3.1 applies an additive catalog revision to existing v3 storage once. Existing machine IDs, edited names, retired equipment, templates, runs, and logs are retained. Updating the preview does not reset test data; activate **Refresh and update** when the new shell is ready.
+
+Equipment availability and exercise setups are separate. An incline dumbbell press requires both dumbbells and an appropriate bench; a cable fly requires a dual-pulley station and handles. A setup is available only when every required component and capability is verified and active.
+
+Use **Equipment** to edit names, brands, locations, ranges, increments, notes, verification, and retirement. Use **Available exercises** to inspect requirements and edit load conventions/setup verification. Forms support adding equipment, exercises, and setups. The advanced JSON editor supports editing existing component requirements and capabilities. Keep permanent IDs stable and retire used equipment instead of deleting it. The library is curated and expandable, not an exhaustive list of every possible movement.
+
+## Transfers and data safety
+
+- **Export library** shares the catalog and all templates without workout history.
+- **Export Cory/Via backup** includes the library and only that person’s program runs and sessions.
+- Transfer files using your normal phone file-sharing method, then import them in **Data**. Preview counts, target profile, and conflicts before applying.
+- Conflicting IDs keep local entries by default. Explicitly choose incoming replacement when desired. Imports merge new entries and validate the resulting references before saving.
+- **Undo last import / catalog edit** restores the entire pre-operation snapshot, including both profiles. Any changes made after that snapshot are also reverted; export a current backup first if those changes need to be retained.
+- Clearing browser storage removes local data. Export before changing devices. Downloads and copy/paste are user initiated; nothing is sent to an AI automatically.
+
+On first launch, v3 creates new storage and removes this app’s old v1 history keys and old import rollback. Profile preferences are retained. The reset marker prevents later launches from deleting new-version data. Old backup formats and legacy programs are intentionally unsupported. Malformed new-version storage is preserved with a recovery-download option rather than silently reset.
+
+## Run and test
+
+Run `node dev-server.cjs` (or `npm start`) and open [the local app](http://127.0.0.1:8000/). No installation is needed to run the app or core tests.
 
 ```powershell
-python -m http.server 8000
+npm test
 ```
 
-Then open `http://localhost:8000/`.
+For the optional browser integration suite, install the development dependency and browser once:
 
-## Install with GitHub Pages
+```powershell
+npm install
+npx playwright install chromium
+npm run test:browser
+```
 
-1. Publish these files at the root of the `family-workout-tracker` repository.
-2. In GitHub, open **Settings → Pages**.
-3. Deploy from the `main` branch and `/(root)`.
-4. Open the published URL on each phone and install or add it to the home screen.
-5. Choose Cory on Cory's phone and Via on Via's phone. The choice is remembered independently on each device.
+Alternatively set `BROWSER_CHANNEL=chrome` or `msedge` to use an installed browser. The browser suite uses an isolated temporary browser profile, starts its own localhost server on port 8173, and writes screenshots to ignored `test-results/`. It covers mobile file/paste import, planning packet download, mixed-machine/gym logging, snapshot preservation, profile isolation, backup conflicts/rollback, and offline reload.
 
-## Migrate old workout history
+## Deploy and update
 
-On each person's phone:
+Publish the root static files to GitHub Pages or another HTTPS host. All asset paths are relative. No build step or backend is required.
 
-1. Open the old workout tracker.
-2. Select **Export backup** and save the JSON file.
-3. Open the Family Workout Tracker.
-4. Select **Import backup** in Profile data.
-5. The app recognizes the old backup and routes it to Cory or Via automatically.
-6. Review the profile and saved-set count, then import.
-7. Confirm several old entries are visible before removing the old home-screen shortcut.
+The service worker precaches the versioned app shell. **Refresh and update** activates a waiting update when the user chooses. App and service-worker versions must match, and all runtime assets must be included in the shell cache. Existing v3 histories are independent of the shell cache.
 
-Import creates a one-step rollback copy. **Undo last import** restores the profile to its exact pre-import state. The source file and old app storage are never deleted.
+## Code organization
 
-If all apps use the standard `cngilbert10.github.io` GitHub Pages origin in the same browser, Settings can also detect old local data directly and offer a migration review.
-
-## Data safety
-
-- Cory and Via histories use different localStorage keys.
-- Export produces a versioned backup for only the active profile.
-- Import supports both original version-1 backups and new Family Workout Tracker backups.
-- Clearing history affects only the active profile.
-- There is no backend, account, authentication or synchronization. Moving to another browser or phone requires export and import.
-
-## Offline updates
-
-The service worker caches the full app shell. When a new version is available, the app shows **Refresh and update** in Settings instead of interrupting an active workout. Updating the app does not touch localStorage history.
+- `catalog.js`: seed inventory, curated exercises, and setup mappings.
+- `core.js`: program JSON schema, validation, availability, storage reset, session snapshots, history matching, packets, and transfers. Shared between the browser and Node tests.
+- `app.js`: phone UI, review/edit forms, logging, download/import, and offline update controls.
+- `tests/`: domain and browser integration checks; no legacy sibling repositories are needed.

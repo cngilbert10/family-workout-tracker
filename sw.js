@@ -1,11 +1,12 @@
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '3.1.0';
 const CACHE_PREFIX = 'family-workout-tracker-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
-  './programs.js',
+  './catalog.js',
+  './core.js',
   './app.js',
   './manifest.webmanifest',
   './icon-192.png',
@@ -39,16 +40,16 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     try {
-      const response = await fetch(request);
-      if (response.ok) {
-        const cache = await caches.open(CACHE_NAME);
-        await cache.put(request, response.clone());
-      }
-      return response;
+      // Versioned shell assets stay together until the user activates an update.
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      return await fetch(request);
     } catch {
-        const cached = await caches.match(request);
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(request);
         if (cached) return cached;
-        if (request.mode === 'navigate') return caches.match('./index.html');
+        if (request.mode === 'navigate') return cache.match('./index.html');
         throw new Error('Offline and resource is not cached.');
     }
   })());
