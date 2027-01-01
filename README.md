@@ -26,9 +26,11 @@ Programs prescribe every week explicitly. The app does not extrapolate volume, g
 
 ## Clean up programs
 
-In **Programs**, open **⋮** on a run or shared template, or tap **Manage programs** to select several at once. Runs and templates are separate entries. Archive both if you want to hide both. Archive choices are personal and included in profile backups. Library exports still include all shared templates.
+In **Programs**, the active program appears first. Expand **Program Runs** to see previous runs and their workouts, or **Program Templates** to start a reusable plan. The same name can appear in both sections. Expand **Archived** to see archived runs and templates separately.
 
-- Expand **Archived programs** to view workouts, restore an entry, or start a fresh run. Starting again from a run uses its saved plan. Restoring a run leaves your current program active. Use **Make active** to switch.
+Open **⋮** on one entry or tap **Manage** in a section to select several. Each selection applies only to that section. Switching sections with **Manage** clears the previous selection. Archive the run and its template separately to hide both. Archive choices are personal and included in profile backups. Library exports still include all shared templates.
+
+- Expand **Archived** to view workouts, restore an entry, or start a fresh run. Starting again from a run uses its saved plan. Restoring a run leaves your current program active. Use **Make active** to switch.
 - Archiving the active run requires confirmation and leaves you with no active program. Bulk cleanup excludes the active run. Archived workouts still count toward previous performance and optional AI planning history.
 - You can permanently delete an inactive run only if no workout has been started, even if no sets were entered. You can delete a shared template only when neither profile has any runs linked to it. Deleting a template removes it for both profiles on this device. A protected selection blocks the entire deletion.
 

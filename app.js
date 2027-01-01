@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const APP_VERSION = '3.2.0';
+  const APP_VERSION = '3.3.0';
   const C = window.WorkoutCore;
   const $ = selector => document.querySelector(selector);
   const h = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -48,7 +48,7 @@
         <div>${h(set.weight ?? '–')} lb × ${h(set.reps ?? '–')} reps · RIR ${h(set.rir ?? '–')} · ${set.done ? 'Done' : 'Incomplete'}</div>
         <div class="sub">${h(set.attribution.equipmentName)} · ${h(C.CONVENTIONS[set.attribution.convention])}</div>${h(set.notes)}</div>`).join('') || 'No sets recorded.'}</details>`).join('');
   }
-  function renderPrograms(managing = false, archiveOpen = false) {
+  function renderPrograms(closed = ['archive']) {
     const person = profileId === 'cory' ? 'Cory' : 'Via';
     const entries = ['runs', 'templates'].flatMap(kind =>
       [...(kind === 'runs' ? profile().runs : data.templates)].reverse().map(item => ({
@@ -59,14 +59,14 @@
     const archived = entries.filter(e => e.archived);
     const visible = entries.filter(e => !e.archived && !e.active);
     const active = entries.find(e => e.active);
-    function card(entry) {
+    function card(entry, selecting = false) {
       const {kind, id, item, archived, active, blocked} = entry;
       const index = entries.indexOf(entry), template = kind === 'templates', p = item.program;
       const sessions = template ? [] : profile().sessions.filter(s => s.runId === id);
       const info = template ? `Shared template · ${p.durationWeeks} weeks · ${p.days.map(d => C.DAYS[d.weekday]).join(' · ')}`
         : `Run · Started ${p.startDate} · ${sessions.length} workout${sessions.length === 1 ? '' : 's'}`;
       const title = `<span><strong>${h(p.name)}</strong><span class="sub">${h(info)}</span></span>`;
-      if (managing && !active) return `<label class="check program-row"><input type="checkbox" data-pick="${index}">${title}</label>`;
+      if (selecting) return `<label class="check program-row"><input type="checkbox" data-pick="${index}">${title}</label>`;
       const start = `<label>Start date<input type="date" value="${h(p.startDate)}"></label>
         <button data-${template ? 'start' : 'restart'}="${index}">${template ? 'Start for ' + person : 'Start again'}</button>`;
       return `<article class="program-row">
@@ -83,17 +83,48 @@
         ${sessions.length ? `<details class="history"><summary>View workouts (${sessions.length})</summary></details>` : ''}
       </article>`;
     }
-    $('#content').innerHTML = `<div class="row between"><h2>Programs</h2><div class="row">
-      <button class="secondary" id="managePrograms">${managing ? 'Done' : 'Manage programs'}</button>
-      <button id="newProgram">Import from AI</button></div></div>
-      ${active && !managing ? `<section class="panel current-program"><p class="eyebrow">ACTIVE PROGRAM · ${person.toUpperCase()}</p>${card(active)}</section>` : ''}
-      ${managing ? `<section class="panel bulk"><strong id="selection" aria-live="polite"></strong>
-        <div class="actions"><button data-bulk="archive">Archive</button><button data-bulk="restore">Restore</button><button class="danger" data-bulk="delete">Delete</button><button class="secondary" id="finishCleanup">Done</button></div>
-        <small id="bulkHint"></small></section>` : ''}
-      ${entries.length ? `<section class="panel"><h3>My programs</h3>
-        <p class="sub">Templates are shared on this device. Runs and archive choices belong to ${person}. Archiving keeps workout history.</p>
-        ${visible.map(card).join('') || '<p class="sub">No other programs here.</p>'}</section>` : ''}
-      ${archived.length ? `<details class="panel" id="archive" ${archiveOpen ? 'open' : ''}><summary>Archived programs (${archived.length})</summary>${archived.map(card).join('')}</details>` : ''}
+    const icons = {
+      active: 'M12 2 4 14h7l-1 8 10-13h-8z',
+      runs: 'M4 5h3v14H4zM17 5h3v14h-3zM7 12h10M1 10v4M23 10v4',
+      templates: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+      archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4'
+    };
+    function heading(kind, label, count) {
+      return `<span class="group-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[kind]}"/></svg>
+        ${label}${count === undefined ? '' : ` <span class="group-count">(${count})</span>`}</span>`;
+    }
+    function group(kind, hidden = false) {
+      const items = (hidden ? archived : visible).filter(e => e.kind === kind);
+      const id = (hidden ? 'archived-' : '') + kind;
+      const runs = kind === 'runs';
+      const label = (hidden ? 'Archived ' : '') + (runs ? 'Program Runs' : 'Program Templates');
+      const hint = runs
+        ? (hidden ? 'Your workouts are saved. Restore a run to resume it.' : `${person}’s previous programs. Open a run’s workouts to see logged sets.`)
+        : (hidden ? `Hidden for ${person} only. Deleting a template affects both profiles.` : 'Reusable plans shared on this device. Starting a template creates a personal run.');
+      const action = hidden ? 'restore' : 'archive';
+      return `<details id="${id}" class="program-group ${kind} ${hidden ? '' : 'panel'}" ${closed.includes(id) ? '' : 'open'}>
+        <summary>${heading(kind, label, items.length)}</summary>
+        <div class="group-intro"><span class="sub">${hint}</span>
+        ${items.length ? `<button class="secondary" data-manage aria-label="Manage ${label}">Manage</button>` : ''}</div>
+        ${items.length ? `<div class="bulk" hidden>
+          <strong aria-live="polite"></strong>
+          <div class="actions"><button data-bulk="${action}">${hidden ? 'Restore' : 'Archive'}</button>
+          <button class="danger" data-bulk="delete">Delete</button><button class="secondary" data-finish>Done</button></div>
+          <small></small></div>
+          <div class="choices" hidden>${items.map(e => card(e, true)).join('')}</div>
+          <div class="cards">${items.map(e => card(e)).join('')}</div>` : `<p class="sub compact">No ${label.toLowerCase()} yet.</p>`}
+      </details>`;
+    }
+    $('#content').innerHTML = `<div class="row between"><h2>Programs</h2><button id="newProgram">Import from AI</button></div>
+      ${entries.length ? `<section class="panel current-program">
+        <h3>${heading('active', 'Active Program')}</h3>
+        <p class="sub compact">${active ? `${person} is training with this run.` : `No active program for ${person}. Start a template or make a previous run active.`}</p>
+        ${active ? card(active) : ''}</section>
+        ${group('runs')}${group('templates')}
+        <details class="panel program-archive" id="archive" ${closed.includes('archive') ? '' : 'open'}>
+          <summary>${heading('archive', 'Archived', archived.length)}</summary>
+          ${group('runs', true)}${group('templates', true)}
+        </details>` : ''}
       ${!data.templates.length ? '<div class="hero empty"><p class="eyebrow">A FRESH START</p><h2>Your next program starts with a conversation.</h2><p class="sub">Give your AI chat the equipment you actually have. Bring the finished program back here to review and train.</p><button id="planNow">Plan with AI</button></div>' : ''}
 
       <section class="panel"><h3>${editTarget ? 'Edit program' : 'Import program'}</h3><p class="sub">Choose the JSON file saved on your phone, or paste the AI’s JSON below. Nothing is saved until you review it.</p><label>Program JSON file<input id="programFile" type="file" accept=".json,application/json,text/plain"></label><label>Or paste JSON<textarea class="mono" id="programJSON" spellcheck="false">${h(importRaw)}</textarea></label><div class="actions"><button id="reviewProgram">Review program</button><button class="secondary" id="cancelEdit">Clear editor</button></div><div id="programReview"></div></section>`;
@@ -103,8 +134,6 @@
     bind('#programJSON', 'input', e => { importRaw = e.target.value; draft = null; $('#programReview').replaceChildren(); });
     bind('#reviewProgram', 'click', reviewRaw);
     bind('#cancelEdit', 'click', () => { draft = null; importRaw = ''; editTarget = null; renderPrograms(); });
-    bind('#managePrograms', 'click', () => renderPrograms(!managing, $('#archive')?.open));
-    bind('#finishCleanup', 'click', () => renderPrograms(false, $('#archive')?.open));
     document.querySelectorAll('.history').forEach(el => el.addEventListener('toggle', () => {
       if (el.open && !el.querySelector('details')) {
         const id = entries[el.closest('article').querySelector('[data-clean]').dataset.clean].id;
@@ -124,23 +153,36 @@
       if (action === 'delete' && items.some(e => e.id === (e.kind === 'runs' ? editTarget?.runId : editTarget?.templateId))) {
         draft = null; editTarget = null; importRaw = '';
       }
-      renderPrograms(managing, $('#archive')?.open);
+      renderPrograms([...document.querySelectorAll('.program-group:not([open]), #archive:not([open])')].map(el => el.id));
     }
     document.querySelectorAll('[data-clean]').forEach(b => b.onclick = safe(() => clean([entries[b.dataset.clean]], b.dataset.action)));
-    if (managing) {
-      const selected = () => [...document.querySelectorAll('[data-pick]:checked')].map(box => entries[box.dataset.pick]);
+    document.querySelectorAll('[data-manage]').forEach(button => {
+      const section = button.closest('.program-group');
+      const find = selector => section.querySelector(selector);
+      const boxes = [...section.querySelectorAll('[data-pick]')];
+      const selected = () => boxes.filter(box => box.checked).map(box => entries[box.dataset.pick]);
       function refreshSelection() {
         const items = selected(), reason = items.find(e => e.blocked)?.blocked;
-        $('#selection').textContent = `${items.length} selected`;
-        $('[data-bulk=archive]').disabled = !items.length || items.some(e => e.archived);
-        $('[data-bulk=restore]').disabled = !items.length || items.some(e => !e.archived);
-        $('[data-bulk=delete]').disabled = !items.length || !!reason;
-        $('#bulkHint').textContent = reason || (items.some(e => e.kind === 'templates') ? 'Deleting shared templates affects both profiles.' : '');
+        find('.bulk strong').textContent = `${items.length} ${section.classList.contains('runs') ? 'runs' : 'templates'} selected`;
+        find('[data-bulk]').disabled = !items.length;
+        find('[data-bulk=delete]').disabled = !items.length || !!reason;
+        find('.bulk small').textContent = reason || (items.some(e => e.kind === 'templates') ? 'Deleting shared templates affects both profiles.' : '');
       }
-      document.querySelectorAll('[data-pick]').forEach(box => box.onchange = refreshSelection);
-      document.querySelectorAll('[data-bulk]').forEach(b => b.onclick = safe(() => clean(selected(), b.dataset.bulk)));
-      refreshSelection();
-    }
+      function toggleManagement(enabled) {
+        button.hidden = find('.cards').hidden = enabled;
+        find('.bulk').hidden = find('.choices').hidden = !enabled;
+        boxes.forEach(box => box.checked = false);
+        refreshSelection();
+        (enabled ? find('[data-finish]') : button).focus();
+      }
+      button.onclick = () => {
+        document.querySelector('.bulk:not([hidden]) [data-finish]')?.click();
+        toggleManagement(true);
+      };
+      find('[data-finish]').onclick = () => toggleManagement(false);
+      boxes.forEach(box => box.onchange = refreshSelection);
+      section.querySelectorAll('[data-bulk]').forEach(b => b.onclick = safe(() => clean(selected(), b.dataset.bulk)));
+    });
     document.querySelectorAll('[data-start],[data-restart]').forEach(b => b.addEventListener('click', safe(() => {
       const entry = entries[b.dataset.start ?? b.dataset.restart];
       const t = entry.kind === 'templates' ? entry.item : { id: entry.item.templateId, program: entry.item.program };
