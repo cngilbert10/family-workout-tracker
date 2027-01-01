@@ -32,7 +32,8 @@ Open **⋮** on one entry or tap **Manage** in a section to select several. Each
 
 - Expand **Archived** to view workouts, restore an entry, or start a fresh run. Starting again from a run uses its saved plan. Restoring a run leaves your current program active. Use **Make active** to switch.
 - Archiving the active run requires confirmation and leaves you with no active program. Bulk cleanup excludes the active run. Archived workouts still count toward previous performance and optional AI planning history.
-- You can permanently delete an inactive run only if no workout has been started, even if no sets were entered. You can delete a shared template only when neither profile has any runs linked to it. Deleting a template removes it for both profiles on this device. A protected selection blocks the entire deletion.
+- Deleting inactive or archived runs removes their workouts and sets from that profile, including previous performance and future AI planning. Review the totals before confirming. The workout count includes started workouts with no sets. Exercise counts use distinct exercises across all recorded sets, including incomplete ones. If the selection totals five or more workouts, type `DELETE` to proceed. Archive instead to keep the history.
+- Shared templates stay saved when runs are deleted. You can delete a template only when neither profile has any runs linked to it. Deleting a template removes it for both profiles on this device. A protected selection blocks the entire deletion.
 
 ## Catalog maintenance
 

@@ -1,4 +1,4 @@
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.4.0';
 const CACHE_PREFIX = 'family-workout-tracker-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}`;
 const APP_SHELL = [

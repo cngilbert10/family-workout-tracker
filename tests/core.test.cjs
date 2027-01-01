@@ -183,3 +183,50 @@ test('bulk cleanup checks every item before deletion and removes stale archive r
   assert.deepEqual(data.templates,[]);
   assert.deepEqual(C.validateData(data),[]);
 });
+
+test('run deletion confirms history, removes only selected sessions and keeps templates',()=>{
+  const {data,t,run}=fixture(), p=data.profiles.cory;
+  const item={kind:'runs',id:run.id};
+  p.sessions.push(C.makeSession(run,'cory',1,'day-1','la-shepherd'));
+  assert.throws(()=>C.managePrograms(data,'cory',[item],'delete',true),/active/);
+  C.managePrograms(data,'cory',[item],'archive');
+  const via=data.profiles.via;
+  via.runs.push(C.clone(run));
+  via.sessions.push(C.makeSession(run,'via',1,'day-1','la-shepherd'));
+  const before=C.clone(via);
+  const keep=C.makeRun(t,'2026-10-05');
+  p.runs.push(keep);
+  p.sessions.push(C.makeSession(keep,'cory',1,'day-1','la-shepherd'));
+  C.managePrograms(data,'cory',[item],'delete',true);
+  assert.deepEqual(p.sessions.map(s=>s.runId),[keep.id]);
+  assert.deepEqual(p.archive.runs,[]);
+  assert.deepEqual(via,before);
+  assert.deepEqual(data.templates,[t]);
+  assert.deepEqual(C.validateData(data),[]);
+});
+
+test('five workouts require exact typed confirmation for a single run or combined selection',()=>{
+  for (const split of [false,true]) {
+    const {data,t,run,catalog}=fixture(),p=data.profiles.cory;
+    p.activeRunId=null;
+    if(split)p.runs.push(C.makeRun(t,'2026-10-05'));
+    const items=p.runs.map(r=>({kind:'runs',id:r.id}));
+    const attr=C.attribution(catalog,catalog.setups.find(s=>s.gymId==='la-shepherd'));
+    for(let i=0;i<5;i++){
+      const session=C.makeSession(p.runs[i%items.length],'cory',1,'day-1','la-shepherd');
+      session.sets.push({slotId:'slot-1',setNumber:1,weight:20,reps:8,rir:null,done:true,notes:'',attribution:attr});
+      p.sessions.push(session);
+      if(i===3)assert.equal(C.deletionImpact(p,items).requiresTyping,false);
+    }
+    assert.deepEqual(C.deletionImpact(p,items),{workouts:5,sets:5,exercises:1,requiresTyping:true});
+    const before=C.clone(data);
+    for(const input of [true,undefined,'delete','DELETE ']){
+      assert.throws(()=>C.managePrograms(data,'cory',items,'delete',input),/DELETE/);
+      assert.deepEqual(data,before);
+    }
+    C.managePrograms(data,'cory',items,'delete','DELETE');
+    assert.deepEqual(p.sessions,[]);
+    assert.deepEqual(p.runs,[]);
+    assert.deepEqual(C.validateData(data),[]);
+  }
+});

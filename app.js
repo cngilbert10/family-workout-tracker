@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const APP_VERSION = '3.3.0';
+  const APP_VERSION = '3.4.0';
   const C = window.WorkoutCore;
   const $ = selector => document.querySelector(selector);
   const h = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -140,16 +140,53 @@
         el.insertAdjacentHTML('beforeend', workoutHistory(profile().sessions.filter(s => s.runId === id)));
       }
     }));
-    function clean(items, action) {
+    function confirmHistoryDeletion(items, impact) {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'delete-history';
+      dialog.setAttribute('aria-labelledby', 'deleteTitle');
+      const count = (n, label) => `${n} ${label}${n === 1 ? '' : 's'}`;
+      dialog.innerHTML = `<form method="dialog">
+        <p class="eyebrow">${person.toUpperCase()} · PROGRAM HISTORY</p>
+        <h2 id="deleteTitle">Permanently delete ${count(items.length, 'program run')}?</h2>
+        <ul>${items.map(({item}) => `<li><strong>${h(item.program.name)}</strong> · ${h(item.program.startDate)}</li>`).join('')}</ul>
+        <div class="loss"><strong>${count(impact.workouts, 'workout')}</strong><br>
+          ${count(impact.exercises, 'distinct exercise')} · ${count(impact.sets, 'recorded set')}</div>
+        <p>These workouts will be removed from performance comparisons and future AI planning. Shared templates will stay saved.</p>
+        <p><strong>This cannot be undone.</strong> Archive instead to keep the history.</p>
+        ${impact.requiresTyping ? '<label>Type DELETE to confirm<input autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="DELETE"></label>' : ''}
+        <div class="actions"><button type="button" class="secondary" autofocus>Cancel</button>
+          <button class="danger" value="delete" ${impact.requiresTyping ? 'disabled' : ''}>Delete permanently</button></div>
+      </form>`;
+      document.body.append(dialog);
+      const input = dialog.querySelector('input');
+      if (input) input.oninput = () => { dialog.querySelector('.danger').disabled = input.value !== 'DELETE'; };
+      dialog.querySelector('.secondary').onclick = () => dialog.close();
+      return new Promise(resolve => {
+        dialog.onclose = () => {
+          dialog.remove();
+          resolve(dialog.returnValue === 'delete' ? (input ? input.value : true) : false);
+        };
+        dialog.showModal();
+      });
+    }
+    async function clean(items, action) {
       const names = items.map(e => e.item.program.name).slice(0, 4).join(', ') + (items.length > 4 ? '…' : '');
+      let confirmation;
       if (action === 'delete') {
+        const impact = C.deletionImpact(profile(), items);
         const shared = items.some(e => e.kind === 'templates') ? ' Shared templates will disappear for both Cory and Via on this device.' : '';
-        if (!confirm(`Permanently delete ${items.length} selected (${names})?${shared} This cannot be undone.`)) return;
+        confirmation = impact.workouts ? await confirmHistoryDeletion(items, impact)
+          : confirm(`Permanently delete ${items.length} selected (${names})?${shared} This cannot be undone.`);
+        if (!confirmation) return;
+        if (JSON.stringify(JSON.parse(localStorage.getItem(C.DATA_KEY))) !== JSON.stringify(data)) {
+          throw new Error('Saved data changed. Reload the app and review the selection again.');
+        }
       }
       if (action === 'archive' && items.some(e => e.active) &&
           !confirm(`Archive ${names}? ${person} will have no active program. All workouts will be kept.`)) return;
-      update(n => C.managePrograms(n, profileId, items, action),
+      update(n => C.managePrograms(n, profileId, items, action, confirmation),
         `${{archive:'Archived', restore:'Restored', delete:'Deleted'}[action]} ${items.length} for ${person}.`);
+      if (action === 'delete') { packet = ''; activeSessionId = null; }
       if (action === 'delete' && items.some(e => e.id === (e.kind === 'runs' ? editTarget?.runId : editTarget?.templateId))) {
         draft = null; editTarget = null; importRaw = '';
       }

@@ -221,13 +221,24 @@
     const profile = data.profiles[profileId];
     if (kind === 'runs') {
       if (profile.activeRunId === id) return 'Archive the active run first.';
-      if (profile.sessions.some(s => s.runId === id)) return 'Runs with workouts are protected.';
     } else if (Object.values(data.profiles).some(p => p.runs.some(r => r.templateId === id))) {
       return 'A run still uses this shared template.';
     }
     return '';
   }
-  function managePrograms(data, profileId, items, action) {
+  function deletionImpact(profile, items) {
+    const ids = new Set(items.filter(item => item.kind === 'runs').map(item => item.id));
+    const exercises = new Set();
+    let workouts = 0, sets = 0;
+    for (const session of profile.sessions) {
+      if (!ids.has(session.runId)) continue;
+      workouts++;
+      sets += session.sets.length;
+      for (const set of session.sets) exercises.add(set.attribution.exerciseId);
+    }
+    return { workouts, exercises: exercises.size, sets, requiresTyping: workouts >= 5 };
+  }
+  function managePrograms(data, profileId, items, action, confirmation) {
     const profile = data.profiles[profileId];
     if (!['archive', 'restore', 'delete'].includes(action)) throw new Error('Unknown program action');
     // Check the entire selection before changing either profile.
@@ -239,6 +250,13 @@
         if (reason) throw new Error(reason);
       }
       if (kind === 'runs' && id === profile.activeRunId && items.length > 1) throw new Error('Manage the active run separately.');
+    }
+    if (action === 'delete') {
+      const { workouts, requiresTyping } = deletionImpact(profile, items);
+      if (requiresTyping && confirmation !== 'DELETE') throw new Error('Type DELETE to confirm.');
+      if (workouts && !requiresTyping && confirmation !== true) throw new Error('Confirm deletion of saved workouts.');
+      const ids = new Set(items.filter(item => item.kind === 'runs').map(item => item.id));
+      profile.sessions = profile.sessions.filter(session => !ids.has(session.runId));
     }
     for (const {kind, id} of items) {
       if (action === 'delete') {
@@ -375,7 +393,7 @@
     return JSON.parse(cleaned);
   }
   const api = { VERSION, DATA_KEY, ROLLBACK_KEY, RESET_KEY, CONVENTIONS, DAYS, PROGRAM_SCHEMA, schemaErrors, clone, id, validDate, availability, validateCatalog, validateProgram, exampleProgram, emptyData, loadData, makeRun, scheduledDate, makeSession, attribution, signature, priorPerformance, historySummary, planningPacket, validateData, exportBundle, mergeBundle, parseProgramJSON };
-  Object.assign(api, { managePrograms, deletionBlock });
+  Object.assign(api, { managePrograms, deletionBlock, deletionImpact });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WorkoutCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
