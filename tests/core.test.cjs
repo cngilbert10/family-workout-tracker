@@ -137,3 +137,49 @@ test('bodyweight-only logs accept zero added weight and remain distinct from ass
   assert.deepEqual(C.validateData(data),[]);assert.equal(attr.convention,'bodyweight');assert.match(C.CONVENTIONS.bodyweight,/0 for bodyweight/);
   assert.notEqual(C.signature(attr),C.signature({...attr,convention:'assistance'}));
 });
+
+test('archive follows the profile backup and protects all sessions and shared references',()=>{
+  const {data,run,t,catalog}=fixture();
+  const r={kind:'runs',id:run.id}, template={kind:'templates',id:t.id};
+  const clean=(items,action)=>C.managePrograms(data,'cory',items,action);
+  assert.throws(()=>clean([r],'delete'),/active/);
+  data.profiles.cory.sessions.push(C.makeSession(run,'cory',1,'day-1','la-shepherd'));
+  clean([r],'archive');
+  assert.equal(data.profiles.cory.activeRunId,null);
+  clean([template],'archive');
+  assert.equal(data.profiles.via.archive,undefined);
+  assert.throws(()=>clean([r],'delete'),/workouts/);
+  assert.throws(()=>C.managePrograms(data,'via',[template],'delete'),/shared/);
+  const backup=C.exportBundle(data,'cory');
+  const active=C.clone(data);
+  delete active.profiles.cory.archive;
+  active.profiles.cory.activeRunId=run.id;
+  const kept=C.mergeBundle(active,backup);
+  assert.equal(kept.next.profiles.cory.activeRunId,run.id);
+  assert.equal(kept.conflicts.length,1);
+  assert.equal(C.mergeBundle(active,backup,'incoming').next.profiles.cory.activeRunId,null);
+  const restored=C.mergeBundle(C.emptyData(catalog),backup).next;
+  assert.deepEqual(restored.profiles.cory,data.profiles.cory);
+  clean([r,template],'restore');
+  assert.deepEqual(C.mergeBundle(data,backup).next.profiles.cory.archive.runs,[]);
+  assert.deepEqual(C.mergeBundle(data,backup,'incoming').next.profiles.cory.archive,backup.profile.archive);
+  assert.deepEqual(C.validateData(data),[]);
+});
+
+test('bulk cleanup checks every item before deletion and removes stale archive references',()=>{
+  const {data,run,t}=fixture();
+  const other={...t,id:'other'};
+  data.templates.push(other);
+  const items=[other,t].map(item=>({kind:'templates',id:item.id}));
+  C.managePrograms(data,'via',items,'archive');
+  const snapshot=C.clone(data);
+  assert.throws(()=>C.managePrograms(data,'cory',items,'delete'),/shared/);
+  assert.deepEqual(data,snapshot);
+  const runs=[{kind:'runs',id:run.id}];
+  C.managePrograms(data,'cory',runs,'archive');
+  C.managePrograms(data,'cory',runs,'delete');
+  C.managePrograms(data,'cory',items,'delete');
+  assert.deepEqual(data.profiles.via.archive.templates,[]);
+  assert.deepEqual(data.templates,[]);
+  assert.deepEqual(C.validateData(data),[]);
+});

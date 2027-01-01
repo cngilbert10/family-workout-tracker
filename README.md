@@ -24,6 +24,14 @@ Programs prescribe every week explicitly. The app does not extrapolate volume, g
 - Previous performance is shown only for the same profile, exercise, gym, setup, required equipment/capabilities, and load convention. Higher assistance means more assistance, not more weight lifted.
 - **Edit future workouts** changes the active run. Started workout prescriptions remain unchanged. Editing a library template affects future runs only. Old runs and their logs are accessible from **Programs**.
 
+## Clean up programs
+
+In **Programs**, open **⋮** on a run or shared template, or tap **Manage programs** to select several at once. Runs and templates are separate entries. Archive both if you want to hide both. Archive choices are personal and included in profile backups. Library exports still include all shared templates.
+
+- Expand **Archived programs** to view workouts, restore an entry, or start a fresh run. Starting again from a run uses its saved plan. Restoring a run leaves your current program active. Use **Make active** to switch.
+- Archiving the active run requires confirmation and leaves you with no active program. Bulk cleanup excludes the active run. Archived workouts still count toward previous performance and optional AI planning history.
+- You can permanently delete an inactive run only if no workout has been started, even if no sets were entered. You can delete a shared template only when neither profile has any runs linked to it. Deleting a template removes it for both profiles on this device. A protected selection blocks the entire deletion.
+
 ## Catalog maintenance
 
 The seed contains 117 equipment entries, 79 exercises, and 197 setups. It includes separate LA Fitness leg-extension brands and Planet Fitness yellow circuit stations, consolidated duplicate abdominal entries, confirmed cable attachments, and fixed-weight Planet Fitness dumbbells/bars. The additional LA Fitness Life Fitness leg curl and the unspecified circuit leg-curl position require verification.

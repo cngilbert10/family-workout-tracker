@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const APP_VERSION = '3.1.0';
+  const APP_VERSION = '3.2.0';
   const C = window.WorkoutCore;
   const $ = selector => document.querySelector(selector);
   const h = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -41,12 +41,61 @@
     document.querySelectorAll('[data-view]').forEach(b => { b.classList.toggle('active', b.dataset.view === view); b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'); });
     ({ workout: renderWorkout, programs: renderPrograms, gyms: renderGyms, ai: renderAI, data: renderData })[view]();
   }
-  function renderPrograms() {
-    $('#content').innerHTML = `<div class="row between"><div><p class="eyebrow">YOUR TRAINING LIBRARY</p><h2>Programs</h2></div><button id="newProgram">Import from AI</button></div>
-      <p class="sub">Templates are shared on this device. Each person starts a separate run. New imports always create a new saved program.</p>
-      <div class="grid">${data.templates.map(t => `<article class="panel"><span class="badge">${t.program.durationWeeks} weeks</span><h3>${h(t.program.name)}</h3><p class="sub">${t.program.days.map(d => h(C.DAYS[d.weekday])).join(' · ')}</p><label>Start date<input type="date" id="start-${h(t.id)}" value="${h(t.program.startDate)}"></label><div class="actions"><button data-start="${h(t.id)}">Start for ${h(profileId === 'cory' ? 'Cory' : 'Via')}</button><button class="secondary" data-edit="${h(t.id)}">Edit template</button><button class="secondary" data-export="${h(t.id)}">Export JSON</button></div></article>`).join('')}</div>
+  function workoutHistory(sessions) {
+    return sessions.map(s => `<details><summary>Week ${s.week} · ${h(s.day.name)} · ${h(s.date)}</summary>
+      <p class="sub">${h(gymName(s.gymId))}</p>
+      ${s.sets.map(set => `<div class="list-card"><strong>${h(set.attribution.exerciseName)} · Set ${h(set.setNumber)}</strong>
+        <div>${h(set.weight ?? '–')} lb × ${h(set.reps ?? '–')} reps · RIR ${h(set.rir ?? '–')} · ${set.done ? 'Done' : 'Incomplete'}</div>
+        <div class="sub">${h(set.attribution.equipmentName)} · ${h(C.CONVENTIONS[set.attribution.convention])}</div>${h(set.notes)}</div>`).join('') || 'No sets recorded.'}</details>`).join('');
+  }
+  function renderPrograms(managing = false, archiveOpen = false) {
+    const person = profileId === 'cory' ? 'Cory' : 'Via';
+    const entries = ['runs', 'templates'].flatMap(kind =>
+      [...(kind === 'runs' ? profile().runs : data.templates)].reverse().map(item => ({
+        kind, id: item.id, item, archived: !!profile().archive?.[kind].includes(item.id),
+        active: kind === 'runs' && item.id === profile().activeRunId,
+        blocked: C.deletionBlock(data, profileId, kind, item.id)
+      })));
+    const archived = entries.filter(e => e.archived);
+    const visible = entries.filter(e => !e.archived && !e.active);
+    const active = entries.find(e => e.active);
+    function card(entry) {
+      const {kind, id, item, archived, active, blocked} = entry;
+      const index = entries.indexOf(entry), template = kind === 'templates', p = item.program;
+      const sessions = template ? [] : profile().sessions.filter(s => s.runId === id);
+      const info = template ? `Shared template · ${p.durationWeeks} weeks · ${p.days.map(d => C.DAYS[d.weekday]).join(' · ')}`
+        : `Run · Started ${p.startDate} · ${sessions.length} workout${sessions.length === 1 ? '' : 's'}`;
+      const title = `<span><strong>${h(p.name)}</strong><span class="sub">${h(info)}</span></span>`;
+      if (managing && !active) return `<label class="check program-row"><input type="checkbox" data-pick="${index}">${title}</label>`;
+      const start = `<label>Start date<input type="date" value="${h(p.startDate)}"></label>
+        <button data-${template ? 'start' : 'restart'}="${index}">${template ? 'Start for ' + person : 'Start again'}</button>`;
+      return `<article class="program-row">
+        <div class="program-title">${title}
+          <details class="program-menu"><summary aria-label="Manage ${h(p.name)}">⋮</summary>
+            <div class="actions">
+              ${template ? `<button class="secondary" data-edit="${h(id)}">Edit template</button><button class="secondary" data-export="${h(id)}">Export JSON</button>` : ''}
+              <button class="secondary" data-clean="${index}" data-action="${archived ? 'restore' : 'archive'}">${archived ? 'Restore' : 'Archive'}</button>
+              ${active ? '' : `<button class="danger" data-clean="${index}" data-action="delete" ${blocked ? 'disabled' : ''}>Delete</button>`}
+            </div>${blocked && !active ? `<small>${h(blocked)}</small>` : ''}
+          </details>
+        </div>
+        <div class="actions">${template || archived ? start : `<button data-run="${h(id)}">${active ? 'Continue training' : 'Make active'}</button>`}</div>
+        ${sessions.length ? `<details class="history"><summary>View workouts (${sessions.length})</summary></details>` : ''}
+      </article>`;
+    }
+    $('#content').innerHTML = `<div class="row between"><h2>Programs</h2><div class="row">
+      <button class="secondary" id="managePrograms">${managing ? 'Done' : 'Manage programs'}</button>
+      <button id="newProgram">Import from AI</button></div></div>
+      ${active && !managing ? `<section class="panel current-program"><p class="eyebrow">ACTIVE PROGRAM · ${person.toUpperCase()}</p>${card(active)}</section>` : ''}
+      ${managing ? `<section class="panel bulk"><strong id="selection" aria-live="polite"></strong>
+        <div class="actions"><button data-bulk="archive">Archive</button><button data-bulk="restore">Restore</button><button class="danger" data-bulk="delete">Delete</button><button class="secondary" id="finishCleanup">Done</button></div>
+        <small id="bulkHint"></small></section>` : ''}
+      ${entries.length ? `<section class="panel"><h3>My programs</h3>
+        <p class="sub">Templates are shared on this device. Runs and archive choices belong to ${person}. Archiving keeps workout history.</p>
+        ${visible.map(card).join('') || '<p class="sub">No other programs here.</p>'}</section>` : ''}
+      ${archived.length ? `<details class="panel" id="archive" ${archiveOpen ? 'open' : ''}><summary>Archived programs (${archived.length})</summary>${archived.map(card).join('')}</details>` : ''}
       ${!data.templates.length ? '<div class="hero empty"><p class="eyebrow">A FRESH START</p><h2>Your next program starts with a conversation.</h2><p class="sub">Give your AI chat the equipment you actually have. Bring the finished program back here to review and train.</p><button id="planNow">Plan with AI</button></div>' : ''}
-      <section class="panel"><h3>${h(profileId === 'cory' ? 'Cory' : 'Via')}’s program runs</h3>${profile().runs.length ? profile().runs.map(r => `<div class="list-card row between"><div><strong>${h(r.program.name)}</strong><div class="sub">Started ${h(r.program.startDate)} · ${profile().sessions.filter(s => s.runId === r.id).length} workouts ${r.id === profile().activeRunId ? '· Active' : ''}</div></div><button class="secondary" data-run="${h(r.id)}">Open workouts</button></div>`).join('') : '<p class="sub">Start a saved template to create your first run.</p>'}</section>
+
       <section class="panel"><h3>${editTarget ? 'Edit program' : 'Import program'}</h3><p class="sub">Choose the JSON file saved on your phone, or paste the AI’s JSON below. Nothing is saved until you review it.</p><label>Program JSON file<input id="programFile" type="file" accept=".json,application/json,text/plain"></label><label>Or paste JSON<textarea class="mono" id="programJSON" spellcheck="false">${h(importRaw)}</textarea></label><div class="actions"><button id="reviewProgram">Review program</button><button class="secondary" id="cancelEdit">Clear editor</button></div><div id="programReview"></div></section>`;
     bind('#newProgram', 'click', () => { draft = null; editTarget = null; importRaw = ''; renderPrograms(); $('#programJSON').focus(); });
     bind('#planNow', 'click', () => navigate('ai'));
@@ -54,10 +103,50 @@
     bind('#programJSON', 'input', e => { importRaw = e.target.value; draft = null; $('#programReview').replaceChildren(); });
     bind('#reviewProgram', 'click', reviewRaw);
     bind('#cancelEdit', 'click', () => { draft = null; importRaw = ''; editTarget = null; renderPrograms(); });
-    document.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', safe(() => {
-      const t = data.templates.find(x => x.id === b.dataset.start), validation = C.validateProgram(t.program, data.catalog);
+    bind('#managePrograms', 'click', () => renderPrograms(!managing, $('#archive')?.open));
+    bind('#finishCleanup', 'click', () => renderPrograms(false, $('#archive')?.open));
+    document.querySelectorAll('.history').forEach(el => el.addEventListener('toggle', () => {
+      if (el.open && !el.querySelector('details')) {
+        const id = entries[el.closest('article').querySelector('[data-clean]').dataset.clean].id;
+        el.insertAdjacentHTML('beforeend', workoutHistory(profile().sessions.filter(s => s.runId === id)));
+      }
+    }));
+    function clean(items, action) {
+      const names = items.map(e => e.item.program.name).slice(0, 4).join(', ') + (items.length > 4 ? '…' : '');
+      if (action === 'delete') {
+        const shared = items.some(e => e.kind === 'templates') ? ' Shared templates will disappear for both Cory and Via on this device.' : '';
+        if (!confirm(`Permanently delete ${items.length} selected (${names})?${shared} This cannot be undone.`)) return;
+      }
+      if (action === 'archive' && items.some(e => e.active) &&
+          !confirm(`Archive ${names}? ${person} will have no active program. All workouts will be kept.`)) return;
+      update(n => C.managePrograms(n, profileId, items, action),
+        `${{archive:'Archived', restore:'Restored', delete:'Deleted'}[action]} ${items.length} for ${person}.`);
+      if (action === 'delete' && items.some(e => e.id === (e.kind === 'runs' ? editTarget?.runId : editTarget?.templateId))) {
+        draft = null; editTarget = null; importRaw = '';
+      }
+      renderPrograms(managing, $('#archive')?.open);
+    }
+    document.querySelectorAll('[data-clean]').forEach(b => b.onclick = safe(() => clean([entries[b.dataset.clean]], b.dataset.action)));
+    if (managing) {
+      const selected = () => [...document.querySelectorAll('[data-pick]:checked')].map(box => entries[box.dataset.pick]);
+      function refreshSelection() {
+        const items = selected(), reason = items.find(e => e.blocked)?.blocked;
+        $('#selection').textContent = `${items.length} selected`;
+        $('[data-bulk=archive]').disabled = !items.length || items.some(e => e.archived);
+        $('[data-bulk=restore]').disabled = !items.length || items.some(e => !e.archived);
+        $('[data-bulk=delete]').disabled = !items.length || !!reason;
+        $('#bulkHint').textContent = reason || (items.some(e => e.kind === 'templates') ? 'Deleting shared templates affects both profiles.' : '');
+      }
+      document.querySelectorAll('[data-pick]').forEach(box => box.onchange = refreshSelection);
+      document.querySelectorAll('[data-bulk]').forEach(b => b.onclick = safe(() => clean(selected(), b.dataset.bulk)));
+      refreshSelection();
+    }
+    document.querySelectorAll('[data-start],[data-restart]').forEach(b => b.addEventListener('click', safe(() => {
+      const entry = entries[b.dataset.start ?? b.dataset.restart];
+      const t = entry.kind === 'templates' ? entry.item : { id: entry.item.templateId, program: entry.item.program };
+      const validation = C.validateProgram(t.program, data.catalog);
       if (validation.errors.length) throw new Error(`Resolve this template first: ${validation.errors[0]}`);
-      const r = C.makeRun(t, $(`#start-${CSS.escape(t.id)}`).value);
+      const r = C.makeRun(t, b.closest('.actions').querySelector('input').value);
       update(n => { n.profiles[profileId].runs.push(r); n.profiles[profileId].activeRunId = r.id; }, 'New program run started. Previous runs remain saved.');
       week = 1; dayId = ''; workoutGym = ''; view = 'workout'; render();
     })));

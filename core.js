@@ -217,6 +217,44 @@
   function planningPacket(data, profileId, preferences, includeHistory) {
     return `# Family Workout planning packet\n\nHelp me create a program through conversation. Ask about missing goals, experience, constraints, program length, weekdays, gym choices, and preferred weekly volume progression. Do not invent equipment. Propose a gradual volume build appropriate to my requested duration and a final deload by default; let me review the rationale. Use pounds. Never equate loads across machines. Assistance is not lifted weight.\n\nReturn a downloadable .json file and, if requested, the same JSON in a code block. Follow the schema exactly. Use existing exercise and setup IDs; every day needs one variant per allowed gym for every slot. Include every week exactly once, both in weeks and each slot's prescriptions. Days and slots need distinct stable IDs. Only use setups marked Available. If a desired exercise is missing, ask me to add/verify its setup in the app and export a new packet. Do not supply guessed IDs. Start date anchors seven-day program weeks; each weekday occurs once within each such week.\n\n## My planning brief (${profileId})\n${JSON.stringify(preferences, null, 2)}\n\n## Catalog\n${JSON.stringify({ ...data.catalog, setups: data.catalog.setups.map(s => ({ ...s, availability: availability(data.catalog, s) })) }, null, 2)}\n\n## Program JSON Schema\n${JSON.stringify(PROGRAM_SCHEMA, null, 2)}\n\n## Valid format example (not my requested program)\n${JSON.stringify(exampleProgram(data.catalog), null, 2)}\n\n## Optional machine-specific recent performance\n${includeHistory ? JSON.stringify(historySummary(data.profiles[profileId]), null, 2) : 'Not included.'}\n`;
   }
+  function deletionBlock(data, profileId, kind, id) {
+    const profile = data.profiles[profileId];
+    if (kind === 'runs') {
+      if (profile.activeRunId === id) return 'Archive the active run first.';
+      if (profile.sessions.some(s => s.runId === id)) return 'Runs with workouts are protected.';
+    } else if (Object.values(data.profiles).some(p => p.runs.some(r => r.templateId === id))) {
+      return 'A run still uses this shared template.';
+    }
+    return '';
+  }
+  function managePrograms(data, profileId, items, action) {
+    const profile = data.profiles[profileId];
+    if (!['archive', 'restore', 'delete'].includes(action)) throw new Error('Unknown program action');
+    // Check the entire selection before changing either profile.
+    for (const {kind, id} of items) {
+      const list = kind === 'runs' ? profile.runs : kind === 'templates' ? data.templates : [];
+      if (!list.some(item => item.id === id)) throw new Error('Program no longer exists.');
+      if (action === 'delete') {
+        const reason = deletionBlock(data, profileId, kind, id);
+        if (reason) throw new Error(reason);
+      }
+      if (kind === 'runs' && id === profile.activeRunId && items.length > 1) throw new Error('Manage the active run separately.');
+    }
+    for (const {kind, id} of items) {
+      if (action === 'delete') {
+        const owner = kind === 'runs' ? profile : data;
+        owner[kind] = owner[kind].filter(item => item.id !== id);
+      }
+      const affected = action === 'delete' && kind === 'templates' ? Object.values(data.profiles) : [profile];
+      for (const p of affected) {
+        if (action === 'archive') {
+          if (kind === 'runs' && p.activeRunId === id) p.activeRunId = null;
+          p.archive ??= { runs: [], templates: [] };
+          if (!p.archive[kind].includes(id)) p.archive[kind].push(id);
+        } else if (p.archive) p.archive[kind] = p.archive[kind].filter(key => key !== id);
+      }
+    }
+  }
   function validateProfile(profile, catalog, profileId) {
     if (!plain(profile) || !Array.isArray(profile.runs) || !Array.isArray(profile.sessions)) return [`${profileId}: invalid profile`];
     const errors = [], runIds = new Set(), sessionIds = new Set();
@@ -225,6 +263,11 @@
       runIds.add(r.id); errors.push(...validateProgram(r.program, catalog, true).errors);
     }
     if (profile.activeRunId !== null && !runIds.has(profile.activeRunId)) errors.push('Active run does not exist');
+    if (profile.archive !== undefined) {
+      const a = profile.archive;
+      if (!plain(a) || !['runs', 'templates'].every(k => Array.isArray(a[k]) && a[k].every(text) && new Set(a[k]).size === a[k].length)
+        || a.runs.some(id => !runIds.has(id) || id === profile.activeRunId)) errors.push('Invalid program archive');
+    }
     for (const s of profile.sessions) {
       if (!plain(s) || !text(s.id) || sessionIds.has(s.id) || !runIds.has(s.runId) || s.profileId !== profileId || !validDate(s.date) || !text(s.startedAt) || !integer(s.week, 1, 52) || !plain(s.weekInfo) || s.weekInfo.week !== s.week || typeof s.weekInfo.deload !== 'boolean' || !Array.isArray(s.sets)) { errors.push('Invalid workout session'); continue; }
       sessionIds.add(s.id);
@@ -258,6 +301,8 @@
     }
     for (const p of ['cory', 'via']) {
       errors.push(...validateProfile(data.profiles[p], data.catalog, p));
+      const archived = data.profiles[p]?.archive?.templates;
+      if (Array.isArray(archived) && archived.some(id => !ids.has(id))) errors.push('Archived template is missing');
       if (Array.isArray(data.profiles[p]?.runs)) data.profiles[p].runs.forEach(r => { if (!ids.has(r?.templateId)) errors.push('Run references missing template'); });
     }
     return errors;
@@ -295,8 +340,31 @@
       const pErrors = validateProfile(bundle.profile, bundle.catalog, bundle.profileId);
       if (pErrors.length) throw new Error(pErrors[0]);
       const target = next.profiles[bundle.profileId];
+      if (bundle.profile.archive) {
+        if (bundle.profile.archive.templates.some(id => !bundle.templates.some(t => t.id === id))) {
+          throw new Error('Archived template is missing from backup');
+        }
+        const archive = target.archive ??= { runs: [], templates: [] };
+        for (const kind of ['runs', 'templates']) {
+          const local = kind === 'runs' ? target.runs : data.templates;
+          const incoming = kind === 'runs' ? bundle.profile.runs : bundle.templates;
+          const hidden = new Set(archive[kind]);
+          for (const item of incoming) {
+            const archived = bundle.profile.archive[kind].includes(item.id);
+            if (hidden.has(item.id) === archived) continue;
+            const activeHere = kind === 'runs' && item.id === target.activeRunId;
+            if (activeHere || (data.profiles[bundle.profileId].archive && local.some(x => x.id === item.id))) {
+              conflicts.push('Archive status: ' + item.program.name);
+              if (policy !== 'incoming') continue;
+            }
+            if (archived) hidden.add(item.id); else hidden.delete(item.id);
+          }
+          archive[kind] = [...hidden];
+        }
+      }
       merge(target.runs, bundle.profile.runs, 'Runs'); merge(target.sessions, bundle.profile.sessions, 'Workouts');
-      if (target.activeRunId === null || policy === 'incoming') target.activeRunId = bundle.profile.activeRunId;
+      if (policy === 'incoming' || (target.activeRunId === null && !target.archive?.runs.includes(bundle.profile.activeRunId))) target.activeRunId = bundle.profile.activeRunId;
+      if (target.archive) target.archive.runs = target.archive.runs.filter(id => id !== target.activeRunId);
     }
     const errors = validateData(next);
     if (errors.length) throw new Error(`Transfer cannot be applied: ${errors[0]}`);
@@ -307,6 +375,7 @@
     return JSON.parse(cleaned);
   }
   const api = { VERSION, DATA_KEY, ROLLBACK_KEY, RESET_KEY, CONVENTIONS, DAYS, PROGRAM_SCHEMA, schemaErrors, clone, id, validDate, availability, validateCatalog, validateProgram, exampleProgram, emptyData, loadData, makeRun, scheduledDate, makeSession, attribution, signature, priorPerformance, historySummary, planningPacket, validateData, exportBundle, mergeBundle, parseProgramJSON };
+  Object.assign(api, { managePrograms, deletionBlock });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WorkoutCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
